@@ -1,50 +1,59 @@
-# FantasyMapsWeb
+# Fantasy Maps Web
 
-Prototype Go/Gin web frontend for **Fantasy Maps**, a machine-learning experiment that detects gridlines on virtual-tabletop gaming maps. It lets a user upload a JPG, PNG, or GIF map, stores it in Google Cloud Storage, requests bounding-box predictions from a Vertex AI / Cloud Functions endpoint, and records metadata in Firestore.
+A deployable Go web application for browsing tabletop battlemaps with predicted gridlines overlaid, parsing uploaded images for gridlines, and downloading VTT-ready map files (`.vtt.json` and Universal VTT `.dd2vtt`).
 
-> **Origin:** Extracted from [`telpirion/GoPractice`](https://github.com/telpirion/GoPractice) (`FantasyWeb/`, originally commit `7e07004`) along with the `testdata/index-1.json` and `testdata/index-2.json` map index fixtures.
+## Features
 
-## Status
+- **Browse Images**: Displays all stored map images with interactive predicted gridlines overlaid on an HTML5 canvas, search filtering, grid/bbox toggle, and live cell-size/offset nudging.
+- **Download VTT File**: Downloads either Fantasy Maps VTT JSON (`.vtt.json`) or Universal VTT (`.dd2vtt` for FoundryVTT / Roll20 / Owlbear Rodeo) with any fine-tuned grid adjustments applied.
+- **Parse Image**: Drag-and-drop upload that analyzes an image for gridlines (using Vertex AI, the local Apple Silicon Hugging Face DETR/RT-DETR inference server, or the built-in Go grid detector), previews the detected grid immediately, and saves it to storage.
+- **Manual Grid Labeling & Training Data Export**: Draw a `1x1`–`4x4` calibration box or drag the grid origin directly on any map canvas, choose `cell` or `vline`/`hline` annotations, and click **Include Image in Training Data** to generate and store a Vertex AI JSONL / Firestore training document (`POST /api/maps/{id}/training-data`, `GET /api/training-data?download=jsonl`).
 
-This is an archived prototype kept as a standalone repo alongside `FantasyMaps`, `fantasy-maps-lib`, and `FantasyMapsML`. Before deploying it publicly again, please finish the items in **Before deploying** below.
-
-## Configuration
-
-Copy `.env.example` to `.env` (gitignored) and export the values you need. Google Cloud clients rely on Application Default Credentials (`gcloud auth application-default login` locally or a service account in Cloud Run).
-
-- `ADDR`: Listen address (defaults to `127.0.0.1:8080`).
-- `PROJECT_ID`, `GCS_BUCKET`, `GCS_FOLDER`, `FIRESTORE_COLLECTION`: Storage and Firestore targets.
-- `PREDICTION_FUNCTION_URL` (HTTPS): Cloud Function endpoint used by `POST /submit-map`.
-- `VERTEX_ENDPOINT`, `VERTEX_API_ENDPOINT`: Optional direct Vertex AI endpoint used by `GetOnlinePrediction`.
-- `FIREBASE_*`: Public Firebase web config served to the browser at `GET /config.json`. When unset, the landing page displays a plain message instead of initializing FirebaseUI.
-
-## Build and test
+## Running Locally
 
 ```bash
-make vet
-make test
-make build
-make run
+# Default local mode (serves ./output, uses built-in gridline detector)
+go run .
+
+# Point at FantasyMaps/images and the Apple Silicon offline HF DETR server
+LOCAL_DATA_DIR=../../FantasyMaps/images \
+OFFLINE_PREDICT_URL=http://127.0.0.1:8081/predict \
+go run .
 ```
 
-Live Firestore, Cloud Storage, and Vertex AI tests skip automatically unless `RUN_INTEGRATION_TESTS=1` is set with valid credentials.
+Open `http://127.0.0.1:8080`.
 
-## What changed during extraction
+## Deploying to Google Cloud Run (with Firebase Auth)
 
-- Switched `package fantasymapsweb` to `package main` and renamed `fantasymapsweb.go` to `main.go` so `go build .` produces a runnable binary.
-- Replaced hardcoded Firebase web config, Cloud Function URL, Vertex endpoint, bucket name, and `os.Setenv` stubs with environment variables.
-- Removed local disk writes under `./output/<filename>` (fixing a path traversal bug) and named Cloud Storage objects using the image's SHA-256 hex digest plus a validated extension.
-- Added upload validation (10 MiB cap, extension allow-list, and `http.DetectContentType` magic-byte check), replaced `crypto/sha1` with `crypto/sha256`, replaced deprecated `io/ioutil`, added HTTP timeouts, and added default security headers (`nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`).
-- Added offline unit tests in `main_test.go` and moved sample images/index JSON files into `testdata/`.
+```bash
+gcloud run deploy fantasy-maps-web \
+  --source . \
+  --region us-central1 \
+  --min-instances 0 \
+  --max-instances 2 \
+  --memory 512Mi \
+  --allow-unauthenticated \
+  --set-env-vars "STORAGE_MODE=gcp,GCP_PROJECT=YOUR_PROJECT_ID,GCS_BUCKET=YOUR_BUCKET,FIRESTORE_COLLECTION=FantasyMaps,PREDICTOR_MODE=builtin,AUTH_MODE=all,ALLOWED_EMAILS=you@example.com,FIREBASE_API_KEY=YOUR_API_KEY,FIREBASE_AUTH_DOMAIN=YOUR_PROJECT.firebaseapp.com,FIREBASE_PROJECT_ID=YOUR_PROJECT_ID,FIREBASE_APP_ID=YOUR_APP_ID"
+```
 
-## Before deploying
+## Configuration (Environment Variables)
 
-1. **Verify Firebase ID tokens on the server:** `POST /submit-map` does not yet verify the caller's Firebase ID token server-side (sign-in only runs in the browser). Add auth middleware, CSRF protection if using cookie sessions, and rate limiting.
-2. **Upgrade legacy dependencies:** `go.mod` still pins the original 2022 Go 1.17 / Gin `v1.7.7` / `cloud.google.com/go/*` versions. Update `go.mod` and run `go mod tidy` + vulnerability checks before shipping.
-3. **Harden frontend CDN assets:** Bundle FirebaseUI and Bulma locally or add SRI hashes, then add a strict `Content-Security-Policy` header in `securityHeaders()`.
-4. **Replace placeholder legal pages:** Update `html/privacy-policy.html` and `html/terms-of-service.html`.
-5. **Audit `testdata/samples/`:** Confirm you have redistribution rights for the three sample battlemap images in `testdata/samples/` before pushing to a public repository.
-
-## License
-
-MIT -- see [LICENSE](LICENSE).
+| Variable | Default | Description |
+|---|---|---|
+| `PORT` | `8080` | HTTP port |
+| `BIND_ADDR` | `127.0.0.1` (`0.0.0.0` on Cloud Run) | Bind interface |
+| `STORAGE_MODE` | `auto` (`gcp` if `GCP_PROJECT`+`GCS_BUCKET` set, else `local`) | `local` or `gcp` |
+| `LOCAL_DATA_DIR` | `./output` | Directory of maps in local mode |
+| `PREDICTOR_MODE` | `auto` | `builtin`, `http`, or `vertex` |
+| `OFFLINE_PREDICT_URL` | *(empty)* | URL of local HF DETR/RT-DETR server (e.g. `http://127.0.0.1:8081/predict`) |
+| `GCP_PROJECT` | *(empty)* | Google Cloud Project ID |
+| `GCP_REGION` | `us-central1` | Vertex AI region |
+| `GCS_BUCKET` | *(empty)* | Cloud Storage bucket name |
+| `GCS_PREFIX` | `UserSubmitted` | Prefix for uploaded images in GCS |
+| `FIRESTORE_COLLECTION` | `FantasyMaps` | Firestore collection name |
+| `VERTEX_ENDPOINT_ID` | *(empty)* | Vertex AI Endpoint ID |
+| `AUTH_MODE` | `auto` (`writes` if Firebase configured, else `off`) | `off`, `writes` (public browse, auth for upload/training), or `all` (full login gate) |
+| `READ_ONLY` | `false` | When `true`, disables `POST /api/parse` and `POST /api/maps/{id}/training-data` (`403`) for non-admin users |
+| `WRITE_ALLOWED_EMAILS` | *(empty)* | Comma-separated verified admin emails allowed to parse images & add training data even when `READ_ONLY=true` |
+| `ALLOWED_EMAILS` | *(empty — any verified Google user)* | Comma-separated allowlist of authorized email addresses |
+| `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_APP_ID` | *(empty)* | Firebase Web App config (enables Google Sign-In & server-side RS256 token verification) |

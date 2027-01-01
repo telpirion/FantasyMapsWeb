@@ -1,24 +1,30 @@
 <!DOCTYPE html>
 <html lang="en">
-    <head>
-        <title>Fantasy Maps | Privacy Policy</title>
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.9.3/css/bulma.min.css">
-    </head>
-    <section class="is-fullheight is-default is-bold">
-        <div>
-            <div class="container has-text-centered">
-                <div class="columns">
-                    <div class="column is-6 is-offset-3">
-                        <h1 class="title is-2">
-                            Fantasy Maps: Privacy Policy
-                        </h1>
-                        <br>
-                        <p class="has-text-centered" id="firebaseui-auth-container">
-                            TODO: Write privacy policy
-                        </p>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fantasy Maps | Privacy Policy</title>
+  <link rel="stylesheet" href="/styles/index.css" />
+</head>
+<body>
+  <main class="container legal-page">
+    <a href="/" class="btn btn-ghost">&larr; Back to Fantasy Maps</a>
+    <h1>Privacy Policy</h1>
+    <p>
+      Fantasy Maps processes uploaded tabletop battlemap images to detect gridlines and generate
+      Virtual Tabletop (VTT) metadata files.
+    </p>
+    <h2>Data We Store</h2>
+    <p>
+      When you choose to save a parsed map to the library, the uploaded image and its predicted
+      grid metadata are stored in the configured storage backend (local disk in development mode
+      or Google Cloud Storage &amp; Firestore when deployed to Cloud Run). If you uncheck "Save
+      parsed map to storage library", the image is analyzed in memory and not persisted.
+    </p>
+    <h2>No Tracking or Selling of Data</h2>
+    <p>
+      Fantasy Maps does not sell user data or share uploaded maps with third-party advertisers.
+    </p>
+  </main>
+</body>
 </html>

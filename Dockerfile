@@ -18,9 +18,8 @@ COPY html ./html
 COPY styles ./styles
 COPY scripts ./scripts
 COPY images ./images
-COPY output ./output
 
-RUN chown -R appuser:appuser /app
+RUN mkdir -p /app/output && chown -R appuser:appuser /app
 USER appuser
 
 ENV PORT=8080
